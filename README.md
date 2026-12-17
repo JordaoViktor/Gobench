@@ -1,10 +1,17 @@
 # GoBench
 
-A minimal, local-first, open-source HTTP benchmarking tool built with Go and Next.js. It answers a quick developer question: *what does this endpoint look like from my machine right now?*
+**Local-first API performance tester built with Go and Next.js.**
 
-The MVP (phases 1–4) is complete, and the optional enhancements from the spec are implemented: `httptrace` network phase timings, baseline comparison with local SQLite history, loopback-only `pprof`, Prometheus/Grafana self-monitoring, and an OpenAPI 3.1 contract.
+![Status](https://img.shields.io/badge/status-local%20MVP%20%2B%20enhancements-green)
+![Go](https://img.shields.io/badge/Go-net%2Fhttp-00ADD8?logo=go&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-TypeScript-000000?logo=nextdotjs)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![CI](https://img.shields.io/badge/CI-GitHub%20Actions-green)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-GoBench sends bounded GET requests, streams live progress over Server-Sent Events, and reports client-side observed latency, throughput, success rate, errors, and status distribution. It requires no accounts, API keys, databases, cloud services, or external telemetry.
+GoBench answers a quick developer question: *what does this endpoint look like from my machine right now?* It sends bounded GET requests, streams live progress over Server-Sent Events, and reports client-side observed latency, throughput, success rate, errors, and status distribution. It runs locally without accounts, API keys, paid cloud services, or external telemetry.
+
+Implemented: bounded worker-pool engine with global pacing and cancellation, GET-only REST + SSE API, shared CLI, one-page Next.js UI with Recharts and accessible tables, JSON/CSV export, local demo fixture, SSRF/target policy, optional `httptrace` network phase timings, baseline comparison with local SQLite history, loopback-only `pprof`, Prometheus/Grafana self-monitoring, OpenAPI 3.1 contract, CI, Docker Compose, and an optional **study-only** AWS Terraform scaffold + guarded cloud deploy runbook (nothing provisioned/applied by default).
 
 ![GoBench single-page UI after a real local run with network phases and baseline comparison](docs/screenshot.png)
 
@@ -21,7 +28,7 @@ GoBench sends bounded GET requests, streams live progress over Server-Sent Event
 - **Enhancement — profiling/observability**: loopback-only `pprof` for GoBench itself, Prometheus `/metrics`, and an optional Compose `observability` profile with Prometheus + provisioned Grafana dashboard.
 - **Enhancement — OpenAPI 3.1**: documented REST/SSE/comparison contract in `docs/openapi.yaml`.
 
-Not implemented: POST/PUT/other methods, custom headers, authentication, distributed workers, cloud deployment, public hosting, or an OpenTelemetry collector (considered; Prometheus/Grafana self-monitoring plus Go runtime metrics were chosen to keep the local dependency footprint small).
+Not implemented: POST/PUT/other methods, custom headers, authentication, distributed workers, real cloud provisioning/public hosting (only a guarded study-only Terraform scaffold exists), or an OpenTelemetry collector (considered; Prometheus/Grafana self-monitoring plus Go runtime metrics were chosen to keep the local dependency footprint small).
 
 ## Quick start (native)
 
