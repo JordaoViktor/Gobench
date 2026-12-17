@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (ignored by git) and fill with real values.
+# Never commit real secrets; prefer TF_VAR_* or a secrets manager/CI integration.
+project_name  = "gobench"
+environment   = "staging"
+aws_region    = "us-east-1"
+allowed_ingress_cidrs = ["203.0.113.0/24"] # restrict before any expose; add TLS/ACM or VPN
+
+api_image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/gobench-staging-api@sha256:REPLACE_WITH_DIGEST"
+
+web_origin = "https://gobench-preview.vercel.app"
+extra_allowed_hosts = []

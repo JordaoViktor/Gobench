@@ -73,6 +73,16 @@ GOBENCH_ALLOW_LOCAL=true go run ./cmd/gobench \
 
 Exit codes: `0` run completed (target HTTP/transport errors are measured outcomes, not engine failures), `1` engine failure, `2` invalid arguments/configuration, `130` canceled (Ctrl+C).
 
+## Cloud deployment scaffold (study-only, nothing provisioned)
+
+Like the DocuMind repo format, GoBench includes an optional guarded cloud scaffold:
+
+- `infra/terraform/aws/` — AWS Terraform scaffold (VPC/NAT, ECR, ECS Fargate API, ALB, CloudWatch, security groups) with `GOBENCH_ALLOW_LOCAL=false`, exact `web_origin` allowlisting, and no secrets/databases provisioned. Study-only; **do not `terraform apply`** without explicit approval, cost review, and the public-hosting controls listed in the runbook.
+- `docs/runbooks/cloud-deploy.md` — guarded runbook covering AWS plan/image push, Vercel frontend preview guardrails, ephemeral SQLite history note, and teardown.
+- CI validates `terraform fmt` + `init -backend=false` + `validate` without cloud credentials; no deploy/apply automation exists.
+
+GoBench is local-first and not an anonymous public load-testing service; public hosting requires separate design review (authentication, ownership verification, quotas, abuse prevention, egress controls, TLS) per [docs/security.md](docs/security.md).
+
 ## Docker Compose
 
 Prerequisites: Docker Engine or a compatible local runtime (Docker Desktop licensing depends on your use).
@@ -214,6 +224,7 @@ Commands run and results observed:
   - `BenchmarkPacerWait-14`: ~1000 ns/op, 64 B/op, 0 allocs/op
 - `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/... ./internal/...` — 0 called vulnerabilities. Known module-only exception: `GO-2026-5024` in `golang.org/x/sys@v0.36.0` (Windows `NewNTUnicodeString` overflow) is in the module graph but not called by GoBench; fixed in `x/sys@v0.44.0`, which requires Go 1.25, so the Go 1.24 baseline keeps `v0.36.0` pending a toolchain bump.
 - `npx @redocly/cli@latest lint docs/openapi.yaml` — valid OpenAPI 3.1 (0 errors; 2 minor warnings).
+- Terraform 1.17.3 (temporary local binary) — `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate` — valid AWS scaffold; nothing was planned/applied and no cloud account was touched.
 - `make demo` (real local fixture, 100 requests, concurrency 10, maxRps 20): completed 100/100 success, 20.20 req/s, measured 4.951 s, mean 0.31 ms, p50 0.24 ms, p95 0.48 ms, p99 1.56 ms, max 4.28 ms.
 
 Not verified locally:
@@ -256,6 +267,8 @@ Dockerfile.api           Go multi-stage image (API + fixture + CLI)
 web/Dockerfile           Next.js standalone multi-stage image
 compose.yaml             local loopback-published stack (+ observability profile)
 observability/           Prometheus config, Grafana provisioning + dashboard
+infra/terraform/aws/     Optional study-only AWS scaffold (ECS/ECR/ALB/VPC)
+docs/runbooks/           Guarded cloud deploy runbook (study-only)
 docs/openapi.yaml        OpenAPI 3.1 REST/SSE/comparison contract
 .github/workflows/ci.yml backend, frontend, E2E, Docker verification
 ```
@@ -265,6 +278,6 @@ docs/openapi.yaml        OpenAPI 3.1 REST/SSE/comparison contract
 - GET only, one active run, in-memory run cache (10 results / 30 minutes) plus optional local SQLite history (latest 100 sanitized runs), no auth or custom headers.
 - OpenTelemetry export was considered but not implemented (no local collector dependency added); Prometheus/Grafana self-monitoring and Go runtime/pprof metrics cover the local observability goal.
 - TypeScript client generation from OpenAPI was optional and not added; the typed client surface lives in `web/lib/types.ts` and was written against the same contract.
-- Docker builds were not executed locally in this environment; see Verification above.
+- Docker builds were not executed locally in this environment; see Verification above. Terraform scaffold was validated locally (no plan/apply); no cloud resources were provisioned or deployed.
 
 Licensed under the [MIT License](LICENSE).

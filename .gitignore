@@ -40,3 +40,10 @@ bin/
 gobench-history.db
 gobench-history.db-shm
 gobench-history.db-wal
+
+# Terraform (study-only cloud scaffold)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
