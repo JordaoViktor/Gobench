@@ -1,0 +1,92 @@
+services:
+  demo:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: ["/app/gobench-fixture", "-addr", "0.0.0.0:8081"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      API_ADDR: 0.0.0.0:8080
+      GOBENCH_ALLOW_LOCAL: "true"
+      GOBENCH_LOCAL_ORIGINS: http://localhost:8081,http://127.0.0.1:8081,http://demo:8081
+      GOBENCH_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080
+      GOBENCH_ALLOWED_HOSTS: localhost,127.0.0.1,::1,api
+      GOBENCH_DB_PATH: /data/gobench-history.db
+      GOBENCH_METRICS_ENABLED: "true"
+    volumes:
+      - gobench-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      demo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    environment:
+      GOBENCH_API_URL: http://api:8080
+      GOBENCH_DEMO_URL: http://demo:8081/demo/ok
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-gobench-local}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  gobench-data:
+  prometheus-data:
+  grafana-data:

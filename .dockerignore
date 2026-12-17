@@ -1,0 +1,8 @@
+.git
+.gitignore
+bin
+web
+*.md
+docs
+.github
+coverage.out

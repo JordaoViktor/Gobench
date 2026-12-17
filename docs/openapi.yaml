@@ -1,0 +1,490 @@
+openapi: 3.1.0
+info:
+  title: GoBench API
+  version: 0.2.0
+  description: |
+    Local-first HTTP benchmarking API (REST + Server-Sent Events).
+
+    The API is intended to run on loopback only. State-changing POST requests
+    require `Content-Type: application/json` and an allowed `Origin` when an
+    Origin header is present. No authentication is implemented in the MVP.
+
+    **SSE semantics (`GET /api/v1/runs/{id}/events`)**: the response uses
+    `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform`.
+    Each event is named `progress`, `completed`, `canceled`, or `failed`, and its
+    `data:` line is a JSON `Snapshot`. On connect (or reconnect) the current
+    snapshot is emitted immediately; terminal events are sent once and the
+    stream closes. Clients can recover using `GET /api/v1/runs/{id}`. Heartbeat
+    comment lines (`: heartbeat`) are sent every 15 seconds while running.
+security: []
+servers:
+  - url: http://127.0.0.1:8080
+    description: Native Go API (loopback)
+  - url: http://localhost:3000
+    description: Next.js UI same-origin proxy to the Go API
+tags:
+  - name: system
+    description: Liveness, Prometheus metrics, and local profiling
+  - name: runs
+    description: Start, inspect, stream, cancel, and compare benchmark runs
+  - name: history
+    description: Local sanitized run history and baseline comparison
+paths:
+  /healthz:
+    get:
+      tags: [system]
+      summary: Local liveness check
+      operationId: getHealthz
+      responses:
+        "200":
+          description: Server is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /metrics:
+    get:
+      tags: [system]
+      summary: Prometheus self-monitoring metrics
+      operationId: getMetrics
+      description: |
+        Available when `GOBENCH_METRICS_ENABLED=true`. Exposes Go runtime/process
+        metrics and bounded GoBench counters/histograms. Labels never include run
+        IDs or target URLs.
+      responses:
+        "200":
+          description: Prometheus text exposition format
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/runs:
+    post:
+      tags: [runs]
+      summary: Validate and start a benchmark run
+      operationId: startRun
+      description: |
+        Starts one active run at a time. Returns `409` if another run is active.
+        The response snapshot is initially `running`; subscribe to SSE or poll
+        `GET /api/v1/runs/{id}` for progress and the final result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunConfig"
+      responses:
+        "202":
+          description: Run accepted
+          headers:
+            Location:
+              description: Path to the run snapshot and events stream
+              schema:
+                type: string
+                example: /api/v1/runs/0123456789abcdef0123456789abcdef
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Another benchmark run is already active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Request body exceeds 8 KiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          description: Content-Type must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/runs/{id}:
+    get:
+      tags: [runs]
+      summary: Get latest snapshot or final result
+      operationId: getRun
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Current snapshot (running or terminal)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/runs/{id}/events:
+    get:
+      tags: [runs]
+      summary: Stream progress and terminal event over SSE
+      operationId: streamRunEvents
+      description: |
+        Server-Sent Events stream. Event names are `progress` and one terminal
+        event: `completed`, `canceled`, or `failed`. Each `data:` payload is a
+        JSON `Snapshot`. Reconnecting returns the latest snapshot; if the run is
+        already terminal the terminal event is emitted immediately and the
+        stream closes. Progress is coalesced to roughly four updates per second.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: SSE stream of Snapshot payloads
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-cache, no-transform
+            X-Accel-Buffering:
+              schema:
+                type: string
+                example: "no"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                event: progress
+                data: {"runId":"...","status":"running","progress":{"requested":100,"started":10,"finished":4,"unstarted":90,...},...}
+
+                event: completed
+                data: {"runId":"...","status":"completed","progress":{...},...,"result":{"counts":{...},...}}
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/runs/{id}/cancel:
+    post:
+      tags: [runs]
+      summary: Idempotently request cancellation
+      operationId: cancelRun
+      description: |
+        Requests cancellation of a running run. Repeated calls on a terminal run
+        return the existing terminal snapshot. The final `canceled` state arrives
+        asynchronously through SSE or polling.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Current snapshot after cancellation request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snapshot"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Content-Type must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/history:
+    get:
+      tags: [history]
+      summary: List recent terminal runs from local SQLite history
+      operationId: listHistory
+      description: |
+        Returns sanitized terminal run metadata (target URL query strings,
+        fragments, headers and response bodies are never stored). Up to 100 runs
+        are retained locally; newest first.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Recent terminal run snapshots
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/v1/runs/{id}/compare:
+    get:
+      tags: [history]
+      summary: Compare a run against a baseline run
+      operationId: compareRuns
+      description: |
+        Compares p95 latency and finished throughput with a previous run. Runs
+        are compatible only when method, sanitized target URL (scheme/host/path)
+        and parameters (requests, concurrency, timeoutMs, maxRps) are identical.
+        Delta percentages are null when the baseline value is null or zero.
+        Comparison is descriptive; environment and target conditions vary.
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - name: baseline
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Baseline run ID
+      responses:
+        "200":
+          description: Comparison result (may report compatible=false)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comparison"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: Current or baseline run not found or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  parameters:
+    RunId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[0-9a-f]{32}$"
+      description: Cryptographically random hex run ID
+  responses:
+    BadRequest:
+      description: Invalid JSON or validation error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Host or Origin is not allowed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found or expired
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    RunConfig:
+      type: object
+      additionalProperties: false
+      required: [url, method, requests, concurrency, timeoutMs, maxRps, authorized]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: http(s) URL without userinfo or fragment
+        method:
+          type: string
+          const: GET
+        requests:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        concurrency:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: Must not exceed requests
+        timeoutMs:
+          type: integer
+          minimum: 1000
+          maximum: 15000
+        maxRps:
+          type: integer
+          minimum: 1
+          maximum: 50
+        authorized:
+          type: boolean
+          const: true
+          description: User attestation that the endpoint may be tested
+    Progress:
+      type: object
+      required: [requested, started, finished, canceled, unstarted, success, httpErrors, transportErrors, truncated]
+      properties:
+        requested: { type: integer }
+        started: { type: integer }
+        finished: { type: integer }
+        canceled: { type: integer }
+        unstarted: { type: integer }
+        success: { type: integer }
+        httpErrors: { type: integer }
+        transportErrors: { type: integer }
+        truncated: { type: integer }
+      description: |
+        Invariants at terminal: requested = started + unstarted;
+        started = finished + canceled;
+        finished = success + httpErrors + transportErrors + truncated.
+    LatencyStats:
+      type: object
+      required: [samples, minMs, maxMs, meanMs, p50Ms, p95Ms, p99Ms]
+      properties:
+        samples: { type: integer }
+        minMs: { type: [number, "null"] }
+        maxMs: { type: [number, "null"] }
+        meanMs: { type: [number, "null"] }
+        p50Ms: { type: [number, "null"] }
+        p95Ms: { type: [number, "null"] }
+        p99Ms: { type: [number, "null"] }
+      description: Nearest-rank percentiles; null values when samples = 0.
+    Throughput:
+      type: object
+      required: [measuredSeconds, finished, finishedPerSecond, successPerSecond, successRatePercent]
+      properties:
+        measuredSeconds: { type: number }
+        finished: { type: integer }
+        finishedPerSecond: { type: [number, "null"] }
+        successPerSecond: { type: [number, "null"] }
+        successRatePercent: { type: [number, "null"] }
+      description: finished / measured wall seconds; success rate is null when finished = 0.
+    ErrorBreakdown:
+      type: object
+      required: [transportErrors, timeouts, dns, connect, tls, read, other]
+      properties:
+        transportErrors: { type: integer }
+        timeouts: { type: integer }
+        dns: { type: integer }
+        connect: { type: integer }
+        tls: { type: integer }
+        read: { type: integer }
+        other: { type: integer }
+    PerSecondBucket:
+      type: object
+      required: [second, finished, success, httpErrors, transportErrors, truncated]
+      properties:
+        second: { type: integer }
+        finished: { type: integer }
+        success: { type: integer }
+        httpErrors: { type: integer }
+        transportErrors: { type: integer }
+        truncated: { type: integer }
+    HistogramBucket:
+      type: object
+      required: [upperBoundMs, count]
+      properties:
+        upperBoundMs: { type: [number, "null"] }
+        count: { type: integer }
+    TraceSummary:
+      type: object
+      required: [dns, connect, tls, ttfb]
+      properties:
+        dns: { $ref: "#/components/schemas/LatencyStats" }
+        connect: { $ref: "#/components/schemas/LatencyStats" }
+        tls: { $ref: "#/components/schemas/LatencyStats" }
+        ttfb: { $ref: "#/components/schemas/LatencyStats" }
+      description: |
+        Optional net/http/httptrace phases. Reused connections skip DNS/connect/TLS;
+        plain HTTP has no TLS. Missing phases have samples = 0 and null stats.
+    Summary:
+      type: object
+      required: [counts, latencyMs, fullBodyLatencyMs, truncatedLatencyMs, throughput, statusCounts, errors, perSecond, histogram, trace]
+      properties:
+        counts: { $ref: "#/components/schemas/Progress" }
+        latencyMs: { $ref: "#/components/schemas/LatencyStats" }
+        fullBodyLatencyMs: { $ref: "#/components/schemas/LatencyStats" }
+        truncatedLatencyMs: { $ref: "#/components/schemas/LatencyStats" }
+        throughput: { $ref: "#/components/schemas/Throughput" }
+        statusCounts:
+          type: object
+          additionalProperties: { type: integer }
+        errors: { $ref: "#/components/schemas/ErrorBreakdown" }
+        perSecond:
+          type: array
+          items: { $ref: "#/components/schemas/PerSecondBucket" }
+        histogram:
+          type: array
+          items: { $ref: "#/components/schemas/HistogramBucket" }
+        trace: { $ref: "#/components/schemas/TraceSummary" }
+    Snapshot:
+      type: object
+      required: [runId, status, config, startedAt, elapsedMs, progress]
+      properties:
+        runId: { type: string }
+        status:
+          type: string
+          enum: [running, completed, canceled, failed]
+        reason: { type: string }
+        config: { $ref: "#/components/schemas/RunConfig" }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        elapsedMs: { type: integer }
+        progress: { $ref: "#/components/schemas/Progress" }
+        result: { $ref: "#/components/schemas/Summary" }
+    MetricDelta:
+      type: object
+      required: [baseline, current, deltaPercent]
+      properties:
+        baseline: { type: [number, "null"] }
+        current: { type: [number, "null"] }
+        deltaPercent: { type: [number, "null"] }
+    Comparison:
+      type: object
+      required: [currentRunId, baselineRunId, compatible, p95Ms, throughput, note]
+      properties:
+        currentRunId: { type: string }
+        baselineRunId: { type: string }
+        compatible: { type: boolean }
+        mismatches:
+          type: array
+          items: { type: string }
+        warnings:
+          type: array
+          items: { type: string }
+        p95Ms: { $ref: "#/components/schemas/MetricDelta" }
+        throughput: { $ref: "#/components/schemas/MetricDelta" }
+        note: { type: string }
+    HistoryResponse:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/Snapshot" }
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/ErrorDetail" }

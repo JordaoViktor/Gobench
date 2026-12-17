@@ -1,0 +1,31 @@
+FROM golang:1.24-alpine AS build
+
+WORKDIR /src
+COPY go.mod ./
+COPY cmd ./cmd
+COPY internal ./internal
+
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/gobench-api ./cmd/gobench-api \
+ && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/gobench-fixture ./cmd/gobench-fixture \
+ && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/gobench ./cmd/gobench
+
+FROM alpine:3.20
+
+RUN addgroup -S gobench \
+ && adduser -S -G gobench gobench \
+ && apk add --no-cache wget \
+ && mkdir -p /data \
+ && chown gobench:gobench /data
+
+WORKDIR /app
+COPY --from=build /out/gobench-api /app/gobench-api
+COPY --from=build /out/gobench-fixture /app/gobench-fixture
+COPY --from=build /out/gobench /app/gobench
+
+USER gobench
+EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
+
+CMD ["/app/gobench-api"]
