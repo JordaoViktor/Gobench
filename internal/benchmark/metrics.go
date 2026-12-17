@@ -93,7 +93,8 @@ func (a *aggregator) add(ev attemptEvent) {
 		a.statusCodes[statusKey(ev.status)]++
 	}
 
-	if ev.outcome == OutcomeSuccess || ev.outcome == OutcomeHTTPError || ev.outcome == OutcomeTruncated {
+	switch ev.outcome {
+	case OutcomeSuccess, OutcomeHTTPError, OutcomeTruncated:
 		a.latencies = append(a.latencies, ev.latency)
 		bucket := latencyBucketIndex(ev.latency)
 		a.histogram[bucket]++
@@ -120,7 +121,7 @@ func (a *aggregator) add(ev attemptEvent) {
 		case OutcomeTruncated:
 			b.Truncated++
 		}
-	} else if ev.outcome == OutcomeTransportError {
+	case OutcomeTransportError:
 		bucketSecond := int(ev.at.Sub(a.startedAt) / time.Second)
 		if bucketSecond < 0 {
 			bucketSecond = 0

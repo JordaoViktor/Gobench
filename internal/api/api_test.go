@@ -155,7 +155,7 @@ func TestHealthz(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
@@ -223,7 +223,7 @@ func TestValidationErrorsAreTyped(t *testing.T) {
 	cfg.Requests = 0
 	cfg.Authorized = false
 	resp := env.postRun(t, cfg)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
 	}
@@ -402,7 +402,7 @@ func readSSEUntilTerminal(t *testing.T, url string, timeout time.Duration) []sse
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("SSE status = %d", resp.StatusCode)
 	}
@@ -549,7 +549,7 @@ func TestUnknownRouteJSON404(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", resp.StatusCode)
 	}
@@ -574,7 +574,7 @@ func TestSlowSSEClientDoesNotBlockRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer sseResp.Body.Close()
+	defer func() { _ = sseResp.Body.Close() }()
 
 	final := env.waitTerminal(t, created.RunID, 5*time.Second)
 	if final.Result.Counts.Success != 8 {
@@ -603,7 +603,7 @@ func TestHistorySanitizationAndCompare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listResp.Body.Close()
+	defer func() { _ = listResp.Body.Close() }()
 	if listResp.StatusCode != http.StatusOK {
 		t.Fatalf("history status = %d", listResp.StatusCode)
 	}
@@ -645,7 +645,7 @@ func TestHistorySanitizationAndCompare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer compareResp.Body.Close()
+	defer func() { _ = compareResp.Body.Close() }()
 	if compareResp.StatusCode != http.StatusOK {
 		t.Fatalf("compare status = %d", compareResp.StatusCode)
 	}
@@ -675,7 +675,7 @@ func TestHistorySanitizationAndCompare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer incompatResp.Body.Close()
+	defer func() { _ = incompatResp.Body.Close() }()
 	var incompat Comparison
 	if err := json.NewDecoder(incompatResp.Body).Decode(&incompat); err != nil {
 		t.Fatal(err)
@@ -725,7 +725,7 @@ func TestMetricsEndpointSelfMonitoring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer metricsResp.Body.Close()
+	defer func() { _ = metricsResp.Body.Close() }()
 	if metricsResp.StatusCode != http.StatusOK {
 		t.Fatalf("metrics status = %d", metricsResp.StatusCode)
 	}

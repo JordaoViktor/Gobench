@@ -148,7 +148,7 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter {
 }
 
 func (s *Server) hostAllowed(hostport string) bool {
-	host := hostport
+	var host string
 	if h, _, err := net.SplitHostPort(hostport); err == nil {
 		host = h
 	} else {

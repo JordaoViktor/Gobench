@@ -45,9 +45,7 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := controller.SetWriteDeadline(time.Now().Add(sseWriteTimeout)); err != nil {
-			// Servers without write deadline support may return an error; keep streaming.
-		}
+		_ = controller.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
 		_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, payload)
 		if err != nil {
 			return err
@@ -70,17 +68,11 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-notify:
 		case <-heartbeat.C:
-			if err := controller.SetWriteDeadline(time.Now().Add(sseWriteTimeout)); err == nil {
-				if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
-					return
-				}
-				flusher.Flush()
-			} else {
-				if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
-					return
-				}
-				flusher.Flush()
+			_ = controller.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
+			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
+				return
 			}
+			flusher.Flush()
 		}
 	}
 }

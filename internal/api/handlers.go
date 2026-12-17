@@ -48,7 +48,7 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 
 	cfg := benchmark.DefaultConfig()
 	dec := json.NewDecoder(body)
@@ -107,7 +107,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	_, _ = io.Copy(io.Discard, body)
 
 	id := r.PathValue("id")

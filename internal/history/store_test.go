@@ -39,7 +39,7 @@ func TestStoreSaveGetListAndSanitize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	if err := store.Save(sampleSnapshot("run-a", base)); err != nil {
@@ -78,7 +78,7 @@ func TestStorePrunesOldRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < maxStoredRuns+5; i++ {
 		if err := store.Save(sampleSnapshot(runID(i), base.Add(time.Duration(i)*time.Second))); err != nil {

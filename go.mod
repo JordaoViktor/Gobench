@@ -2,8 +2,6 @@ module gobench
 
 go 1.24.0
 
-toolchain go1.24.6
-
 require (
 	github.com/prometheus/client_golang v1.23.2
 	modernc.org/sqlite v1.39.1

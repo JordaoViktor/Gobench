@@ -36,7 +36,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	allowLocal := fs.Bool("allow-local", false, "enable local development mode for configured fixture origins")
 	localOrigins := fs.String("local-origins", "", "comma-separated exact local fixture origins (scheme://host:port)")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gobench --url <url> --authorized [options]")
+		_, _ = fmt.Fprintln(stderr, "Usage: gobench --url <url> --authorized [options]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -46,11 +46,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "unexpected positional arguments")
+		_, _ = fmt.Fprintln(stderr, "unexpected positional arguments")
 		return 2
 	}
 	if *format != "text" && *format != "json" {
-		fmt.Fprintln(stderr, "invalid --format: must be text or json")
+		_, _ = fmt.Fprintln(stderr, "invalid --format: must be text or json")
 		return 2
 	}
 
@@ -72,14 +72,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	policy, err := target.PolicyFromEnv(useLocal, originsRaw)
 	if err != nil {
-		fmt.Fprintln(stderr, "configuration error:", err)
+		_, _ = fmt.Fprintln(stderr, "configuration error:", err)
 		return 2
 	}
 	if err := benchmark.ValidateWithPolicy(cfg, policy); err != nil {
 		if *format == "json" {
 			writeJSON(stdout, map[string]any{"error": errorPayload(err)})
 		} else {
-			fmt.Fprintln(stderr, "invalid configuration:", err)
+			_, _ = fmt.Fprintln(stderr, "invalid configuration:", err)
 		}
 		return 2
 	}
@@ -95,18 +95,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 			if s.Status == benchmark.StatusRunning && s.Progress.Finished != lastProgress {
 				lastProgress = s.Progress.Finished
-				fmt.Fprintf(stderr, "\rprogress: %d/%d finished", s.Progress.Finished, s.Progress.Requested)
+				_, _ = fmt.Fprintf(stderr, "\rprogress: %d/%d finished", s.Progress.Finished, s.Progress.Requested)
 			}
 		},
 	})
 	if *format == "text" && lastProgress >= 0 {
-		fmt.Fprintln(stderr)
+		_, _ = fmt.Fprintln(stderr)
 	}
 	if err != nil {
 		if *format == "json" {
 			writeJSON(stdout, map[string]any{"error": errorPayload(err)})
 		} else {
-			fmt.Fprintln(stderr, "engine error:", err)
+			_, _ = fmt.Fprintln(stderr, "engine error:", err)
 		}
 		return 1
 	}
@@ -142,50 +142,50 @@ func errorPayload(err error) map[string]any {
 }
 
 func printHuman(w io.Writer, s benchmark.Snapshot) {
-	fmt.Fprintf(w, "GoBench run result: %s\n", s.Status)
+	_, _ = fmt.Fprintf(w, "GoBench run result: %s\n", s.Status)
 	if s.Reason != "" {
-		fmt.Fprintf(w, "Reason: %s\n", s.Reason)
+		_, _ = fmt.Fprintf(w, "Reason: %s\n", s.Reason)
 	}
-	fmt.Fprintf(w, "Target: %s %s\n", s.Config.Method, s.Config.URL)
-	fmt.Fprintf(w, "Configuration: requests=%d concurrency=%d timeoutMs=%d maxRps=%d\n",
+	_, _ = fmt.Fprintf(w, "Target: %s %s\n", s.Config.Method, s.Config.URL)
+	_, _ = fmt.Fprintf(w, "Configuration: requests=%d concurrency=%d timeoutMs=%d maxRps=%d\n",
 		s.Config.Requests, s.Config.Concurrency, s.Config.TimeoutMs, s.Config.MaxRPS)
-	fmt.Fprintf(w, "Elapsed: %.2fs\n", float64(s.ElapsedMs)/1000)
+	_, _ = fmt.Fprintf(w, "Elapsed: %.2fs\n", float64(s.ElapsedMs)/1000)
 	if s.Result == nil {
 		return
 	}
 	r := s.Result
-	fmt.Fprintln(w, "\nAttempts:")
-	fmt.Fprintf(w, "  requested=%d started=%d finished=%d success=%d httpErrors=%d transportErrors=%d truncated=%d canceled=%d unstarted=%d\n",
+	_, _ = fmt.Fprintln(w, "\nAttempts:")
+	_, _ = fmt.Fprintf(w, "  requested=%d started=%d finished=%d success=%d httpErrors=%d transportErrors=%d truncated=%d canceled=%d unstarted=%d\n",
 		r.Counts.Requested, r.Counts.Started, r.Counts.Finished, r.Counts.Success,
 		r.Counts.HTTPErrors, r.Counts.TransportErrors, r.Counts.Truncated, r.Counts.Canceled, r.Counts.Unstarted)
-	fmt.Fprintln(w, "\nLatency (ms, completed response samples):")
+	_, _ = fmt.Fprintln(w, "\nLatency (ms, completed response samples):")
 	printLatency(w, "  all", r.LatencyMs)
 	printLatency(w, "  full body", r.FullBodyLatencyMs)
 	printLatency(w, "  truncated body", r.TruncatedLatencyMs)
-	fmt.Fprintln(w, "\nThroughput:")
-	fmt.Fprintf(w, "  finished=%.2f req/s success=%.2f req/s successRate=%s measured=%.3fs (denominator=%d finished)\n",
+	_, _ = fmt.Fprintln(w, "\nThroughput:")
+	_, _ = fmt.Fprintf(w, "  finished=%.2f req/s success=%.2f req/s successRate=%s measured=%.3fs (denominator=%d finished)\n",
 		ptrOr(r.Throughput.FinishedPerSecond), ptrOr(r.Throughput.SuccessPerSecond),
 		fmtPct(r.Throughput.SuccessRatePercent), r.Throughput.MeasuredSeconds, r.Throughput.Finished)
-	fmt.Fprintln(w, "\nHTTP status counts:")
+	_, _ = fmt.Fprintln(w, "\nHTTP status counts:")
 	if len(r.StatusCounts) == 0 {
-		fmt.Fprintln(w, "  none")
+		_, _ = fmt.Fprintln(w, "  none")
 	}
 	for _, code := range sortedKeys(r.StatusCounts) {
-		fmt.Fprintf(w, "  %s: %d\n", code, r.StatusCounts[code])
+		_, _ = fmt.Fprintf(w, "  %s: %d\n", code, r.StatusCounts[code])
 	}
-	fmt.Fprintln(w, "\nErrors:")
-	fmt.Fprintf(w, "  transport=%d timeouts=%d dns=%d connect=%d tls=%d read=%d other=%d\n",
+	_, _ = fmt.Fprintln(w, "\nErrors:")
+	_, _ = fmt.Fprintf(w, "  transport=%d timeouts=%d dns=%d connect=%d tls=%d read=%d other=%d\n",
 		r.Errors.TransportErrors, r.Errors.Timeouts, r.Errors.DNS, r.Errors.Connect, r.Errors.TLS, r.Errors.Read, r.Errors.Other)
-	fmt.Fprintln(w, "\nNetwork phases (ms, optional; reused connections skip phases):")
+	_, _ = fmt.Fprintln(w, "\nNetwork phases (ms, optional; reused connections skip phases):")
 	printLatency(w, "  dns", r.Trace.DNS)
 	printLatency(w, "  connect", r.Trace.Connect)
 	printLatency(w, "  tls", r.Trace.TLS)
 	printLatency(w, "  ttfb", r.Trace.TTFB)
-	fmt.Fprintln(w, "\nNotes: results are observed client-side from this machine; requests may still have effects on the target. Timeout and transport failures are excluded from latency percentiles.")
+	_, _ = fmt.Fprintln(w, "\nNotes: results are observed client-side from this machine; requests may still have effects on the target. Timeout and transport failures are excluded from latency percentiles.")
 }
 
 func printLatency(w io.Writer, label string, l benchmark.LatencyStats) {
-	fmt.Fprintf(w, "%s: samples=%d min=%s p50=%s p95=%s p99=%s max=%s mean=%s\n",
+	_, _ = fmt.Fprintf(w, "%s: samples=%d min=%s p50=%s p95=%s p99=%s max=%s mean=%s\n",
 		label, l.Samples, fmtMs(l.MinMs), fmtMs(l.P50Ms), fmtMs(l.P95Ms), fmtMs(l.P99Ms), fmtMs(l.MaxMs), fmtMs(l.MeanMs))
 }
 

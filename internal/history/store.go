@@ -141,7 +141,7 @@ func (s *Store) List(limit int) ([]benchmark.Snapshot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list run history: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]benchmark.Snapshot, 0, limit)
 	for rows.Next() {
 		var payload string
